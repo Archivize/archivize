@@ -1,9 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/restrict-template-expressions */
-import { LoggingWinston } from '@google-cloud/logging-winston'
 import axios from 'axios'
 import jsonStringify from 'fast-safe-stringify'
-import { cloneDeep, isArray, isObject, isString, truncate } from 'lodash'
 import { DateTime } from 'luxon'
 import {
   AdvancedConsoleLogger,
@@ -66,17 +64,6 @@ const colors = {
   debug: 'underline gray',
 }
 
-const MAX_LOG_SIZE = 250000
-
-const googleConfigs = {
-  level: 'info',
-  logName: 'logger',
-  levels: config.syslog.levels,
-  maxEntrySize: MAX_LOG_SIZE,
-  useMessageField: false,
-  redirectToStdout: true,
-}
-
 function localConfig(id: string): ConsoleTransportOptions {
   return {
     level: 'debug',
@@ -103,47 +90,6 @@ function localConfig(id: string): ConsoleTransportOptions {
   }
 }
 
-// truncate any string values in the object to a given length
-const truncateObjectDeep = (object: any, length: number): any => {
-  const copyObj = cloneDeep(object) as never
-
-  const truncateDeep = (obj: any, level: number): any => {
-    // reach maximum call stack size
-    if (level >= 5) {
-      return undefined
-    }
-
-    if (isString(obj) && obj.length > length) {
-      return `${truncate(obj, { length })} [truncated]`
-    }
-
-    if (isArray(obj)) {
-      return obj.map((i) => truncateDeep(i, level + 1) as never)
-    }
-
-    if (isObject(obj)) {
-      Object.entries(obj).forEach(([key, value]) => {
-        obj[key as keyof typeof obj] = truncateDeep(value, level + 1) as never
-      })
-
-      return obj
-    }
-
-    // return everything else untouched
-    return obj
-  }
-
-  return truncateDeep(copyObj, 1)
-}
-
-class GcpLoggingTransport extends LoggingWinston {
-  log(info: any, callback: (err: Error | null, apiResponse?: any) => void) {
-    // reduce the size of the log entry by truncating any string values to 10000 characters
-    info = truncateObjectDeep(info, 10000) as never
-    super.log(info, callback)
-  }
-}
-
 /**
  * Builds a logger with common options, including a transport for GCP when running in the cloud.
  * @param id Name of the log stream.
@@ -159,9 +105,18 @@ export function buildLogger(id: string, options?: LoggerOptions): Logger {
 }
 
 export function buildLoggerTransport(id: string): TransportStream {
-  return env.dev.isLocal
-    ? new transports.Console(localConfig(id))
-    : new GcpLoggingTransport({ ...googleConfigs, ...{ logName: id } })
+  if (env.dev.isLocal) {
+    return new transports.Console(localConfig(id))
+  }
+  // JSON structured logging to stdout — compatible with any log aggregator
+  return new transports.Console({
+    level: 'info',
+    format: format.combine(
+      format.timestamp(),
+      format.errors({ stack: true }),
+      format.json()
+    ),
+  })
 }
 
 /**
