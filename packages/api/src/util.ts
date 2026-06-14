@@ -141,6 +141,10 @@ export interface BackendEnv {
   score: {
     apiUrl: string
   }
+  push: {
+    ntfyBaseUrl: string
+    ntfyToken: string
+  }
 }
 
 const nullableEnvVars = [
@@ -213,6 +217,8 @@ const nullableEnvVars = [
   'GCS_USE_LOCAL_HOST',
   'LOCAL_EMAIL_DOMAIN',
   'AWS_S3_ENDPOINT_URL',
+  'NTFY_BASE_URL',
+  'NTFY_TOKEN',
 ] // Allow some vars to be null/empty
 
 const envParser =
@@ -390,6 +396,10 @@ export function getEnv(): BackendEnv {
   const score = {
     apiUrl: parse('SCORE_API_URL') || 'http://digest-score/batch',
   }
+  const push = {
+    ntfyBaseUrl: parse('NTFY_BASE_URL'),
+    ntfyToken: parse('NTFY_TOKEN'),
+  }
 
   return {
     pg,
@@ -415,6 +425,7 @@ export function getEnv(): BackendEnv {
     redis,
     notion,
     score,
+    push,
   }
 }
 
