@@ -27,7 +27,7 @@ export function localDebugRouter(): Router {
 
           if (!userId) {
             const [newUser] = await createUser({
-              provider: 'GOOGLE',
+              provider: 'EMAIL',
               sourceUserId: 'fake-user-id',
               email: fakeEmail,
               username: 'fakeuser',

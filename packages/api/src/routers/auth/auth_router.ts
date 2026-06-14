@@ -7,17 +7,15 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/require-await */
 /* eslint-disable @typescript-eslint/explicit-module-boundary-types */
-import axios from 'axios'
 import cors from 'cors'
 import type { Request, Response } from 'express'
 import express from 'express'
 import * as jwt from 'jsonwebtoken'
 import url from 'url'
-import { promisify } from 'util'
 import { appDataSource } from '../../data_source'
 import { RegistrationType, StatusType, User } from '../../entity/user'
 import { env } from '../../env'
-import { LoginErrorCode, SignupErrorCode } from '../../generated/graphql'
+import { LoginErrorCode } from '../../generated/graphql'
 import { getRepository, setClaims } from '../../repository'
 import { userRepository } from '../../repository/user'
 import { isErrorWithCode } from '../../resolvers'
@@ -38,16 +36,9 @@ import { corsConfig } from '../../utils/corsConfig'
 import { logger } from '../../utils/logger'
 import { ARCHIVE_ACCOUNT_PATH, DEFAULT_HOME_PATH } from '../../utils/navigation'
 import { hourlyLimiter } from '../../utils/rate_limit'
-import { verifyChallengeRecaptcha } from '../../utils/recaptcha'
 import { createSsoToken, ssoRedirectURL } from '../../utils/sso'
 import { handleAppleWebAuth } from './apple_auth'
 import type { AuthProvider } from './auth_types'
-import {
-  generateGoogleLoginURL,
-  googleAuth,
-  handleGoogleWebAuth,
-  validateGoogleUser,
-} from './google_auth'
 import { createWebAuthToken } from './jwt_helpers'
 import { createMobileAccountCreationResponse } from './mobile/account_creation'
 
@@ -58,10 +49,7 @@ export interface SignupRequest {
   username: string
   bio?: string
   pictureUrl?: string
-  recaptchaToken?: string
 }
-
-const signToken = promisify(jwt.sign)
 
 const cookieParams = {
   httpOnly: true,
@@ -97,22 +85,13 @@ export function authRouter() {
   const router = express.Router()
 
   router.post('/apple-redirect', curriedAuthHandler('APPLE', false))
-  router.post('/gauth-redirect', curriedAuthHandler('GOOGLE', false))
   router.post(
     '/vercel/apple-redirect',
     curriedAuthHandler('APPLE', false, true)
   )
   router.post(
-    '/vercel/gauth-redirect',
-    curriedAuthHandler('GOOGLE', false, true)
-  )
-  router.post(
     '/apple-redirect-localhost',
     curriedAuthHandler('APPLE', true, true)
-  )
-  router.post(
-    '/gauth-redirect-localhost',
-    curriedAuthHandler('GOOGLE', true, true)
   )
 
   router.options(
@@ -194,22 +173,6 @@ export function authRouter() {
       return
     }
 
-    if (provider === 'GOOGLE') {
-      const { credential } = req.body
-      const authResponse = await handleGoogleWebAuth(
-        credential,
-        isLocal,
-        isVercel
-      )
-      completion(
-        res,
-        authResponse.redirectURL,
-        authResponse.authToken,
-        authResponse.pendingUserAuth
-      )
-      return
-    }
-
     res.status(500).send('Unknown provider')
   }
 
@@ -229,124 +192,6 @@ export function authRouter() {
     }
   })
 
-  // Remove code below this line once we update google auth to new version
-
-  router.get('/google-redirect/login', async (req, res) => {
-    let redirect_uri = ''
-    if (req.query.redirect_uri) {
-      redirect_uri = encodeURIComponent(req.query.redirect_uri as string)
-    }
-    const state = JSON.stringify({ redirect_uri })
-    res.redirect(
-      generateGoogleLoginURL(
-        googleAuth(),
-        `/api/auth/google-login/login`,
-        state
-      )
-    )
-  })
-
-  router.get('/google-login/login', async (req, res) => {
-    const { code } = req.query
-
-    const userData = await validateGoogleUser(`${code}`)
-
-    if (!userData || !userData.email || !userData.id) {
-      return { errorCodes: [SignupErrorCode.GoogleAuthError] }
-    }
-
-    const user = await userRepository.findOneBy({ email: userData.email })
-
-    // eslint-disable-next @typescript-eslint/ban-ts-comment
-    const secret = (await signToken(
-      { email: userData.email },
-      env.server.jwtSecret,
-      // @ts-ignore
-      {
-        expiresIn: 300,
-      }
-    )) as string
-
-    if (!user) {
-      return res.redirect(
-        `${env.client.url}/join?email=${userData.email}&name=${userData.name}&sourceUserId=${userData.id}&pictureUrl=${userData.picture}&secret=${secret}`
-      )
-    }
-
-    if (user.source !== RegistrationType.Google) {
-      const errorCodes = [LoginErrorCode.WrongSource]
-      return res.redirect(
-        `${env.client.url}/${
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (req.params as any)?.action
-        }?errorCodes=${errorCodes}`
-      )
-    }
-
-    const query = `
-    mutation googleLogin{
-      googleLogin(input: {
-        secret: "${secret}",
-        email: "${userData.email}",
-      }) {
-        __typename
-        ... on LoginError { errorCodes }
-        ... on LoginSuccess {
-          me {
-            id
-            name
-            profile {
-              pictureUrl
-            }
-          }
-        }
-      }
-    }`
-
-    const result = await axios.post(env.server.gateway_url + '/graphql', {
-      query,
-    })
-    const { data } = result.data
-
-    if (data.googleLogin.__typename === 'LoginError') {
-      if (data.googleLogin.errorCodes.includes(LoginErrorCode.UserNotFound)) {
-        return res.redirect(`${env.client.url}/login`)
-      }
-
-      const errorCodes = data.googleLogin.errorCodes.join(',')
-      return res.redirect(
-        `${env.client.url}/${
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (req.params as any)?.action
-        }?errorCodes=${errorCodes}`
-      )
-    }
-
-    if (!result.headers['set-cookie']) {
-      return res.redirect(
-        `${env.client.url}/${
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (req.params as any)?.action
-        }?errorCodes=unknown`
-      )
-    }
-
-    analytics.capture({
-      distinctId: user.id,
-      event: 'login',
-      properties: {
-        method: 'google',
-        email: user.email,
-        username: user.profile.username,
-        env: env.server.apiEnv,
-      },
-    })
-
-    res.setHeader('set-cookie', result.headers['set-cookie'])
-
-    await handleSuccessfulLogin(req, res, user, data.googleLogin.newUser)
-  })
-
   async function handleSuccessfulLogin(
     req: express.Request,
     res: express.Response,
@@ -356,7 +201,7 @@ export function authRouter() {
     try {
       let redirectUri: string | null = null
       if (req.query.state) {
-        // Google login case: redirect_uri is in query state param.
+        // redirect_uri may be encoded in the query state param.
         try {
           const state = JSON.parse((req.query?.state || '') as string)
           redirectUri = state?.redirect_uri
@@ -422,7 +267,6 @@ export function authRouter() {
       interface LoginRequest {
         email: string
         password: string
-        recaptchaToken?: string
       }
       function isValidLoginRequest(obj: any): obj is LoginRequest {
         return (
@@ -438,17 +282,7 @@ export function authRouter() {
         )
       }
 
-      const { email, password, recaptchaToken } = req.body
-      if (process.env.RECAPTCHA_CHALLENGE_SECRET_KEY) {
-        const verified =
-          recaptchaToken && (await verifyChallengeRecaptcha(recaptchaToken))
-        if (!verified) {
-          logger.info('recaptcha failed', { recaptchaToken, verified })
-          return res.redirect(
-            `${env.client.url}/auth/email-login?errorCodes=UNKNOWN`
-          )
-        }
-      }
+      const { email, password } = req.body
 
       try {
         const user = await userRepository.findByEmail(email.trim())
@@ -519,26 +353,7 @@ export function authRouter() {
           `${env.client.url}/auth/email-signup?errorCodes=INVALID_CREDENTIALS`
         )
       }
-      const {
-        email,
-        password,
-        name,
-        username,
-        bio,
-        pictureUrl,
-        recaptchaToken,
-      } = req.body
-
-      if (process.env.RECAPTCHA_CHALLENGE_SECRET_KEY) {
-        const verified =
-          recaptchaToken && (await verifyChallengeRecaptcha(recaptchaToken))
-        if (!verified) {
-          logger.info('recaptcha failed', { recaptchaToken, verified })
-          return res.redirect(
-            `${env.client.url}/auth/email-signup?errorCodes=UNKNOWN`
-          )
-        }
-      }
+      const { email, password, name, username, bio, pictureUrl } = req.body
 
       // trim whitespace in email address
       const trimmedEmail = email.trim()
@@ -658,17 +473,6 @@ export function authRouter() {
         return res.redirect(
           `${env.client.url}/auth/forgot-password?errorCodes=INVALID_EMAIL`
         )
-      }
-
-      const captchaToken = req.body.recaptchaToken as string
-      if (process.env.RECAPTCHA_CHALLENGE_SECRET_KEY) {
-        const verified = await verifyChallengeRecaptcha(captchaToken)
-        if (!verified) {
-          logger.info('recaptcha failed', { captchaToken, verified })
-          return res.redirect(
-            `${env.client.url}/auth/forgot-password?errorCodes=UNKNOWN`
-          )
-        }
       }
 
       try {

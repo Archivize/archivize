@@ -10,7 +10,6 @@ import {
   DecodeTokenResult,
   JsonResponsePayload,
 } from '../auth_types'
-import { decodeGoogleToken } from '../google_auth'
 import { createMobileAuthPayload } from '../jwt_helpers'
 
 export async function createMobileSignInResponse(
@@ -19,11 +18,6 @@ export async function createMobileSignInResponse(
   provider?: AuthProvider
 ): Promise<JsonResponsePayload> {
   try {
-    if (token && provider === 'GOOGLE') {
-      const decodedTokenResult = await decodeGoogleToken(token, isAndroid)
-      return createAuthResponsePayload(provider, decodedTokenResult)
-    }
-
     if (token && provider === 'APPLE') {
       const decodedTokenResult = await decodeAppleToken(token)
       return createAuthResponsePayload(provider, decodedTokenResult)

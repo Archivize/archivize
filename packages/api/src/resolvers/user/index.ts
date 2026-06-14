@@ -1,29 +1,21 @@
-import * as jwt from 'jsonwebtoken'
 import {
   RegistrationType,
   StatusType,
   User as UserEntity,
 } from '../../entity/user'
-import { env } from '../../env'
 import {
   DeleteAccountError,
   DeleteAccountErrorCode,
   DeleteAccountSuccess,
-  GoogleSignupResult,
-  LoginErrorCode,
-  LoginResult,
   LogOutErrorCode,
   LogOutResult,
   MutationDeleteAccountArgs,
-  MutationGoogleLoginArgs,
-  MutationGoogleSignupArgs,
   MutationUpdateEmailArgs,
   MutationUpdateUserArgs,
   MutationUpdateUserProfileArgs,
   QueryUserArgs,
   QueryValidateUsernameArgs,
   ResolverFn,
-  SignupErrorCode,
   UpdateEmailError,
   UpdateEmailErrorCode,
   UpdateEmailSuccess,
@@ -39,7 +31,6 @@ import {
   UsersSuccess,
 } from '../../generated/graphql'
 import { userRepository } from '../../repository/user'
-import { createUser } from '../../services/create_user'
 import { sendAccountChangeEmail } from '../../services/send_emails'
 import { cacheUser, getCachedUser, softDeleteUser } from '../../services/user'
 import { Merge } from '../../util'
@@ -146,33 +137,6 @@ export const updateUserProfileResolver = authorized<
   return { user: updatedUser }
 })
 
-export const googleLoginResolver: ResolverFn<
-  Merge<LoginResult, { me?: UserEntity }>,
-  unknown,
-  ResolverContext,
-  MutationGoogleLoginArgs
-> = async (_obj, { input }, { setAuth }) => {
-  const { email, secret } = input
-
-  try {
-    jwt.verify(secret, env.server.jwtSecret)
-  } catch {
-    return { errorCodes: [LoginErrorCode.AuthFailed] }
-  }
-
-  const user = await userRepository.findOneBy({
-    email,
-    status: StatusType.Active,
-  })
-  if (!user?.id) {
-    return { errorCodes: [LoginErrorCode.UserNotFound] }
-  }
-
-  // set auth cookie in response header
-  await setAuth({ uid: user.id })
-  return { me: user }
-}
-
 export const validateUsernameResolver: ResolverFn<
   boolean,
   Record<string, unknown>,
@@ -190,46 +154,6 @@ export const validateUsernameResolver: ResolverFn<
     },
   })
   return !user
-}
-
-export const googleSignupResolver: ResolverFn<
-  Merge<GoogleSignupResult, { me?: UserEntity }>,
-  Record<string, unknown>,
-  ResolverContext,
-  MutationGoogleSignupArgs
-> = async (_obj, { input }, { setAuth, log }) => {
-  const { email, username, name, bio, sourceUserId, pictureUrl, secret } = input
-  const lowerCasedUsername = username.toLowerCase()
-
-  try {
-    jwt.verify(secret, env.server.jwtSecret)
-  } catch {
-    return { errorCodes: [SignupErrorCode.ExpiredToken] }
-  }
-
-  try {
-    const [user] = await createUser({
-      email,
-      sourceUserId,
-      provider: 'GOOGLE',
-      name,
-      username: lowerCasedUsername,
-      pictureUrl: pictureUrl,
-      bio: bio || undefined,
-      inviteCode: undefined,
-    })
-
-    await setAuth({ uid: user.id })
-    return {
-      me: user,
-    }
-  } catch (err) {
-    log.info('error signing up with google', err)
-    if (isErrorWithCode(err)) {
-      return { errorCodes: [err.errorCode as SignupErrorCode] }
-    }
-    return { errorCodes: [SignupErrorCode.Unknown] }
-  }
 }
 
 export const logOutResolver: ResolverFn<

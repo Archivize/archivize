@@ -11,7 +11,6 @@ import {
   JsonResponsePayload,
   PendingUserTokenPayload,
 } from '../auth_types'
-import { decodeGoogleToken } from '../google_auth'
 import { createPendingUserToken, suggestedUsername } from '../jwt_helpers'
 import { env } from '../../../env'
 
@@ -22,15 +21,6 @@ export async function createMobileSignUpResponse(
   name?: string
 ): Promise<JsonResponsePayload> {
   try {
-    if (token && provider === 'GOOGLE') {
-      const decodedTokenResult = await decodeGoogleToken(token, isAndroid)
-      return createSignUpResponsePayload(
-        provider,
-        decodedTokenResult,
-        name ?? ''
-      )
-    }
-
     if (token && provider === 'APPLE') {
       const decodedTokenResult = await decodeAppleToken(token)
       return createSignUpResponsePayload(
