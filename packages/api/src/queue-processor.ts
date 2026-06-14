@@ -72,6 +72,14 @@ import {
 } from './jobs/sync_read_positions'
 import { triggerRule, TRIGGER_RULE_JOB_NAME } from './jobs/trigger_rule'
 import {
+  recommendationJob,
+  RECOMMENDATION_JOB_NAME,
+} from './jobs/recommendation'
+import {
+  importFromIntegrationJob,
+  IMPORT_FROM_INTEGRATION_JOB_NAME,
+} from './jobs/import_from_integration'
+import {
   updateHighlight,
   updateLabels,
   UPDATE_HIGHLIGHT_JOB,
@@ -183,6 +191,10 @@ export const createWorker = (connection: ConnectionOptions) =>
             return findThumbnail(job.data)
           case TRIGGER_RULE_JOB_NAME:
             return triggerRule(job.data)
+          case RECOMMENDATION_JOB_NAME:
+            return recommendationJob(job.data)
+          case IMPORT_FROM_INTEGRATION_JOB_NAME:
+            return importFromIntegrationJob(job.data)
           case UPDATE_LABELS_JOB:
             return updateLabels(job.data)
           case UPDATE_HIGHLIGHT_JOB:
