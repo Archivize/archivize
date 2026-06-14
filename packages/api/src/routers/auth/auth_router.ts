@@ -81,6 +81,7 @@ export const isValidSignupRequest = (obj: any): obj is SignupRequest => {
   )
 }
 
+// Supported auth methods: email+password and Apple sign-in.
 export function authRouter() {
   const router = express.Router()
 
