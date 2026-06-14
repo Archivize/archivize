@@ -1,4 +1,3 @@
-import mailjet from 'node-mailjet'
 import { env } from '../env'
 import { generateVerificationToken } from '../utils/auth'
 import { enqueueSendEmail } from '../utils/createTask'
@@ -27,44 +26,6 @@ export const sendNewAccountVerificationEmail = async (user: {
   })
 
   return !!result
-}
-
-export const sendWithMailJet = async (
-  email: string,
-  link: string
-): Promise<boolean> => {
-  if (!process.env.MAILJET_API_KEY || !process.env.MAILGET_SECRET_KEY) {
-    return false
-  }
-
-  const client = mailjet.apiConnect(
-    process.env.MAILJET_API_KEY,
-    process.env.MAILGET_SECRET_KEY
-  )
-
-  try {
-    const request = await client.post('send', { version: 'v3.1' }).request({
-      Messages: [
-        {
-          From: {
-            Email: 'no-reply@omnivore.work',
-          },
-          To: [
-            {
-              Email: email,
-              Name: 'Omnivore',
-            },
-          ],
-          Subject: 'Your Omnivore verification link',
-          TextPart: `Your Omnivore verification link ${link}`,
-        },
-      ],
-    })
-  } catch (err) {
-    logger.error('error sending with mailjet', { err })
-    return false
-  }
-  return true
 }
 
 export const sendAccountChangeEmail = async (user: {
