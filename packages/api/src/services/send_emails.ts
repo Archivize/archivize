@@ -20,6 +20,8 @@ export const sendNewAccountVerificationEmail = async (user: {
   const result = await enqueueSendEmail({
     userId: user.id,
     to: user.email,
+    subject: 'Confirm your Archivize account',
+    html: `<p>Hi ${user.name},</p><p>Please confirm your email address by clicking the link below:</p><p><a href="${link}">Confirm email</a></p><p>Or copy this link: ${link}</p>`,
     dynamicTemplateData: dynamicTemplateData,
     templateId: env.sendgrid.confirmationTemplateId,
   })
@@ -84,6 +86,8 @@ export const sendAccountChangeEmail = async (user: {
   const result = await enqueueSendEmail({
     userId: user.id,
     to: user.email,
+    subject: 'Reset your Archivize password',
+    html: `<p>Hi ${user.name},</p><p>Click the link below to reset your password:</p><p><a href="${link}">Reset password</a></p><p>Or copy this link: ${link}</p><p>If you did not request this, ignore this email.</p>`,
     dynamicTemplateData: dynamicTemplateData,
     templateId: env.sendgrid.verificationTemplateId,
   })
@@ -107,6 +111,8 @@ export const sendPasswordResetEmail = async (user: {
   const result = await enqueueSendEmail({
     userId: user.id,
     to: user.email,
+    subject: 'Reset your Archivize password',
+    html: `<p>Click the link below to reset your password:</p><p><a href="${link}">Reset password</a></p><p>Or copy this link: ${link}</p>`,
     dynamicTemplateData: dynamicTemplateData,
     templateId: env.sendgrid.resetPasswordTemplateId,
   })
