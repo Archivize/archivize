@@ -1,7 +1,5 @@
-import { PubSub } from '@google-cloud/pubsub'
 import express from 'express'
 import { RuleEventType } from './entity/rule'
-import { env } from './env'
 import { ReportType } from './generated/graphql'
 import {
   enqueueProcessYouTubeVideo,
@@ -13,26 +11,7 @@ import { isYouTubeVideoURL } from './utils/youtube'
 
 export type EntityEvent = { id: string }
 
-const client = new PubSub()
-
 export const createPubSubClient = (): PubsubClient => {
-  const publish = (topicName: string, msg: Buffer): Promise<void> => {
-    if (env.dev.isLocal) {
-      logger.info(`Publishing ${topicName}: ${msg.toString()}`)
-      return Promise.resolve()
-    }
-
-    return client
-      .topic(topicName)
-      .publishMessage({ data: msg })
-      .catch((err) => {
-        logger.error(`[PubSub] error: ${topicName}`, err)
-      })
-      .then(() => {
-        return Promise.resolve()
-      })
-  }
-
   return {
     userCreated: (
       userId: string,
@@ -40,10 +19,8 @@ export const createPubSubClient = (): PubsubClient => {
       name: string,
       username: string
     ): Promise<void> => {
-      return publish(
-        'userCreated',
-        Buffer.from(JSON.stringify({ userId, email, name, username }))
-      )
+      logger.info('[pubsub] userCreated', { userId, email, name, username })
+      return Promise.resolve()
     },
     entityCreated: async <T extends EntityEvent>(
       type: EntityType,
@@ -120,12 +97,13 @@ export const createPubSubClient = (): PubsubClient => {
       reportType: ReportType[],
       reportComment: string
     ): Promise<void> => {
-      return publish(
-        'reportSubmitted',
-        Buffer.from(
-          JSON.stringify({ submitterId, itemUrl, reportType, reportComment })
-        )
-      )
+      logger.info('[pubsub] reportSubmitted', {
+        submitterId,
+        itemUrl,
+        reportType,
+        reportComment,
+      })
+      return Promise.resolve()
     },
   }
 }
@@ -180,6 +158,7 @@ const expired = (body: PubSubRequestBody): boolean => {
   return now > expiredTime
 }
 
+// Retained for potential future webhook compatibility; GCP PubSub outbound publishing has been removed.
 export const readPushSubscription = (
   req: express.Request
 ): { message: string | undefined; expired: boolean } => {
