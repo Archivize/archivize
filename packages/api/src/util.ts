@@ -114,6 +114,14 @@ export interface BackendEnv {
     installationTemplateId: string
     verificationTemplateId: string
   }
+  smtp: {
+    host: string
+    port: number
+    secure: boolean
+    user: string
+    pass: string
+    from: string
+  }
   readwise: {
     apiUrl: string
   }
@@ -213,6 +221,12 @@ const nullableEnvVars = [
   'GCS_USE_LOCAL_HOST',
   'LOCAL_EMAIL_DOMAIN',
   'AWS_S3_ENDPOINT_URL',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASS',
+  'SMTP_SECURE',
+  'SMTP_FROM',
 ] // Allow some vars to be null/empty
 
 const envParser =
@@ -353,6 +367,15 @@ export function getEnv(): BackendEnv {
     verificationTemplateId: parse('SENDGRID_VERIFICATION_TEMPLATE_ID'),
   }
 
+  const smtp = {
+    host: parse('SMTP_HOST'),
+    port: parse('SMTP_PORT') ? parseInt(parse('SMTP_PORT'), 10) : 587,
+    secure: parse('SMTP_SECURE') === 'true',
+    user: parse('SMTP_USER'),
+    pass: parse('SMTP_PASS'),
+    from: parse('SMTP_FROM'),
+  }
+
   const readwise = {
     apiUrl: parse('READWISE_API_URL'),
   }
@@ -408,6 +431,7 @@ export function getEnv(): BackendEnv {
     queue,
     sender,
     sendgrid,
+    smtp,
     readwise,
     gcp,
     pocket,
