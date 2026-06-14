@@ -95,7 +95,6 @@ export interface BackendEnv {
     gcsUploadSAKeyFilePath: string
     gcsUploadPrivateBucket: string
     dailyUploadLimit: number
-    useLocalStorage: boolean
     localMinioUrl: string
     internalMinioUrl: string
   }
@@ -210,7 +209,7 @@ const nullableEnvVars = [
   'INTERCOM_ANDROID_SECRET',
   'EXPORT_TASK_HANDLER_URL',
   'LOCAL_MINIO_URL',
-  'GCS_USE_LOCAL_HOST',
+  'GCS_USE_LOCAL_HOST', // deprecated: storage backend is now selected by GCS_UPLOAD_SA_KEY_FILE_PATH
   'LOCAL_EMAIL_DOMAIN',
   'AWS_S3_ENDPOINT_URL',
 ] // Allow some vars to be null/empty
@@ -335,9 +334,8 @@ export function getEnv(): BackendEnv {
     dailyUploadLimit: parse('GCS_UPLOAD_DAILY_LIMIT')
       ? parseInt(parse('GCS_UPLOAD_DAILY_LIMIT'), 10)
       : 5, // default to 5
-    useLocalStorage: parse('GCS_USE_LOCAL_HOST') == 'true',
-    localMinioUrl: parse('LOCAL_MINIO_URL'),
-    internalMinioUrl: parse('AWS_S3_ENDPOINT_URL'),
+    localMinioUrl: process.env.LOCAL_MINIO_URL || 'http://localhost:9000',
+    internalMinioUrl: process.env.AWS_S3_ENDPOINT_URL || 'http://minio:9000',
   }
   const sender = {
     message: parse('SENDER_MESSAGE'),

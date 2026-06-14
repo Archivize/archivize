@@ -1,4 +1,4 @@
-import { Storage } from '@google-cloud/storage'
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { fetchContent } from '@omnivore/puppeteer-parse'
 import { RedisDataSource } from '@omnivore/utils'
 import axios from 'axios'
@@ -59,10 +59,18 @@ interface FetchResult {
   contentType?: string
 }
 
-const storage = process.env.GCS_UPLOAD_SA_KEY_FILE_PATH
-  ? new Storage({ keyFilename: process.env.GCS_UPLOAD_SA_KEY_FILE_PATH })
-  : new Storage()
 const bucketName = process.env.GCS_UPLOAD_BUCKET || 'omnivore-files'
+
+// Default to S3-compatible storage (Minio for self-hosted, or any S3 endpoint).
+// GCS is used only when explicitly configured with a service account key file.
+const gcsKeyFilePath = process.env.GCS_UPLOAD_SA_KEY_FILE_PATH
+
+const s3Client = gcsKeyFilePath
+  ? undefined
+  : new S3Client({
+      forcePathStyle: true,
+      endpoint: process.env.AWS_S3_ENDPOINT_URL || 'http://minio:9000',
+    })
 
 const NO_CACHE_URLS = [
   'https://deviceandbrowserinfo.com/are_you_a_bot',
@@ -79,10 +87,24 @@ const JWT_SECRET = process.env.JWT_SECRET
 const MAX_IMPORT_ATTEMPTS = 1
 
 const uploadToBucket = async (filePath: string, data: string) => {
-  await storage
-    .bucket(bucketName)
-    .file(filePath)
-    .save(data, { public: false, timeout: 5000 })
+  if (gcsKeyFilePath) {
+    // Lazy-load GCS so it remains an optional, opt-in dependency.
+    const { Storage } = await import('@google-cloud/storage')
+    const storage = new Storage({ keyFilename: gcsKeyFilePath })
+    await storage
+      .bucket(bucketName)
+      .file(filePath)
+      .save(data, { public: false, timeout: 5000 })
+    return
+  }
+
+  await s3Client?.send(
+    new PutObjectCommand({
+      Bucket: bucketName,
+      Key: filePath,
+      Body: data,
+    })
+  )
 }
 
 const uploadOriginalContent = async (
