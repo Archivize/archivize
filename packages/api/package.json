@@ -21,7 +21,6 @@
     "@google-cloud/logging-winston": "^6.0.0",
     "@google-cloud/monitoring": "^4.0.0",
     "@google-cloud/opentelemetry-cloud-trace-exporter": "^2.0.0",
-    "@google-cloud/pubsub": "^4.0.0",
     "@google-cloud/storage": "^7.0.1",
     "@graphql-tools/utils": "^10.8.6",
     "@langchain/anthropic": "^0.1.16",
