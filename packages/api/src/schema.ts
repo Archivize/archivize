@@ -3458,8 +3458,6 @@ const schema = gql`
 
   # Mutations
   type Mutation {
-    googleLogin(input: GoogleLoginInput!): LoginResult!
-    googleSignup(input: GoogleSignupInput!): GoogleSignupResult!
     logOut: LogOutResult!
     deleteAccount(userID: ID!): DeleteAccountResult!
     updateUser(input: UpdateUserInput!): UpdateUserResult!

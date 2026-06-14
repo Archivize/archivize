@@ -11,7 +11,7 @@ export type DecodeTokenResult = {
   name?: string
 }
 
-export type AuthProvider = 'APPLE' | 'GOOGLE' | 'EMAIL'
+export type AuthProvider = 'APPLE' | 'EMAIL'
 
 export type UserProfile = {
   username: string

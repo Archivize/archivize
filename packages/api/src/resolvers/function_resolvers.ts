@@ -101,8 +101,6 @@ import {
   getMeUserResolver,
   getUserPersonalizationResolver,
   getUserResolver,
-  googleLoginResolver,
-  googleSignupResolver,
   groupsResolver,
   importFromIntegrationResolver,
   integrationResolver,
@@ -256,8 +254,6 @@ const readingProgressHandlers = {
 // Provide resolver functions for your schema fields
 export const functionResolvers = {
   Mutation: {
-    googleLogin: googleLoginResolver,
-    googleSignup: googleSignupResolver,
     logOut: logOutResolver,
     deleteAccount: deleteAccountResolver,
     saveArticleReadingProgress: saveArticleReadingProgressResolver,
