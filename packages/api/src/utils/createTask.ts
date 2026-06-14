@@ -1,8 +1,5 @@
 /* eslint-disable prefer-const */
 /* eslint-disable @typescript-eslint/restrict-template-expressions */
-// Imports the Google Cloud Tasks library.
-import { CloudTasksClient, protos } from '@google-cloud/tasks'
-import axios from 'axios'
 import { nanoid } from 'nanoid'
 import { DeepPartial } from 'typeorm'
 import { v4 as uuid } from 'uuid'
@@ -15,6 +12,7 @@ import {
   CreateLabelInput,
   TaskState,
 } from '../generated/graphql'
+import { ImportFromIntegrationJobData, IMPORT_FROM_INTEGRATION_JOB_NAME } from '../jobs/import_from_integration'
 import { AISummarizeJobData, AI_SUMMARIZE_JOB_NAME } from '../jobs/ai-summarize'
 import {
   CreateDigestData,
@@ -65,19 +63,16 @@ import {
   UploadContentJobData,
   UPLOAD_CONTENT_JOB,
 } from '../jobs/upload_content'
+import {
+  RecommendationJobData,
+  RECOMMENDATION_JOB_NAME,
+} from '../jobs/recommendation'
 import { CONTENT_FETCH_QUEUE, getQueue, JOB_VERSION } from '../queue-processor'
 import { redisDataSource } from '../redis_data_source'
 import { writeDigest } from '../services/digest'
-import { signFeatureToken } from '../services/features'
-import { OmnivoreAuthorizationHeader } from './auth'
-import { CreateTaskError } from './errors'
 import { stringToHash } from './helpers'
-import { logError, logger } from './logger'
+import { logger } from './logger'
 import { EXPORT_QUEUE_NAME } from '../export-processor'
-import View = protos.google.cloud.tasks.v2.Task.View
-
-// Instantiates a client.
-const client = new CloudTasksClient()
 
 const FETCH_CONTENT_JOB = 'fetch-content'
 
@@ -112,6 +107,8 @@ export const getJobPriority = (jobName: string): number => {
     case `${FETCH_CONTENT_JOB}_rss_low`:
     case TRIGGER_RULE_JOB_NAME:
     case THUMBNAIL_JOB:
+    case RECOMMENDATION_JOB_NAME:
+    case IMPORT_FROM_INTEGRATION_JOB_NAME:
       return 10
     case `${REFRESH_FEED_JOB_NAME}_low`:
     case CREATE_DIGEST_JOB:
@@ -129,199 +126,40 @@ export const getJobPriority = (jobName: string): number => {
   }
 }
 
-const createHttpTaskWithToken = async ({
-  project = process.env.GOOGLE_CLOUD_PROJECT,
-  queue = env.queue.name,
-  location = env.queue.location,
-  taskHandlerUrl = env.queue.contentFetchUrl,
-  serviceAccountEmail = `${process.env.GOOGLE_CLOUD_PROJECT}@appspot.gserviceaccount.com`,
-  payload,
-  priority = 'high',
-  scheduleTime,
-  requestHeaders,
-}: {
-  project?: string
-  queue?: string
-  location?: string
-  taskHandlerUrl?: string
-  serviceAccountEmail?: string
-  payload: unknown
-  priority?: 'low' | 'high'
-  scheduleTime?: number
-  requestHeaders?: Record<string, string>
-}): Promise<
-  | [
-      protos.google.cloud.tasks.v2.ITask,
-      protos.google.cloud.tasks.v2.ICreateTaskRequest | undefined,
-      unknown | undefined
-    ]
-  | null
-> => {
-  // If there is no Google Cloud Project Id exposed, it means that we are in local environment
-  if (env.dev.isLocal || !project) {
-    setTimeout(() => {
-      axios
-        .post(taskHandlerUrl, payload, {
-          headers: {
-            'Content-Type': 'application/json',
-            ...requestHeaders,
-          },
-        })
-        .catch((error) => {
-          logError(error)
-        })
-    })
-    return null
-  }
+// ---------------------------------------------------------------------------
+// GCP Cloud Tasks functions removed — all job dispatch now goes through BullMQ.
+// See: https://github.com/Archivize/archivize/issues/1
+// ---------------------------------------------------------------------------
 
-  // Construct the fully qualified queue name.
-  if (priority === 'low') {
-    queue = `${queue}-low`
-  }
-
-  const parent = client.queuePath(project, location, queue)
-  // Convert message to buffer.
-  let convertedPayload: string | ArrayBuffer
-  try {
-    convertedPayload = JSON.stringify(payload)
-  } catch (error) {
-    throw new CreateTaskError('Invalid payload')
-  }
-  const body = Buffer.from(convertedPayload).toString('base64')
-
-  const task: protos.google.cloud.tasks.v2.ITask = {
-    httpRequest: {
-      httpMethod: 'POST',
-      url: taskHandlerUrl,
-      headers: {
-        'Content-Type': 'application/json',
-        ...requestHeaders,
-      },
-      body,
-      ...(serviceAccountEmail
-        ? {
-            oidcToken: {
-              serviceAccountEmail,
-            },
-          }
-        : null),
-    },
-    scheduleTime: scheduleTime
-      ? protos.google.protobuf.Timestamp.fromObject({
-          seconds: scheduleTime / 1000,
-          nanos: (scheduleTime % 1000) * 1e6,
-        })
-      : null,
-  }
-
-  try {
-    return await client.createTask({ parent, task })
-  } catch (error) {
-    logError(error)
-    return null
-  }
+export const enqueueReminder = async (
+  _userId: string,
+  _scheduleTime: number
+): Promise<string> => {
+  // Reminders are not yet implemented in self-hosted mode.
+  // Returning a placeholder id so callers do not break.
+  return nanoid()
 }
 
-export const createAppEngineTask = async ({
-  project,
-  queue = env.queue.name,
-  location = env.queue.location,
-  taskHandlerUrl = env.queue.reminderTaskHandlerUrl,
-  payload,
-  priority = 'high',
-  scheduleTime,
-}: {
-  project: string
-  queue?: string
-  location?: string
-  taskHandlerUrl?: string
-  payload: unknown
-  priority?: 'low' | 'high'
-  scheduleTime?: number
-}): Promise<string | undefined | null> => {
-  // Construct the fully qualified queue name.
-  if (priority === 'low') {
-    queue = `${queue}-low`
-  }
+// ---------------------------------------------------------------------------
+// All GCP Cloud Tasks functions have been removed.
+// Job dispatch now goes exclusively through BullMQ over Redis.
+// ---------------------------------------------------------------------------
 
-  const parent = client.queuePath(project, location, queue)
-  const task: protos.google.cloud.tasks.v2.ITask = {
-    appEngineHttpRequest: {
-      httpMethod: 'POST',
-      relativeUri: taskHandlerUrl,
-    },
-  }
 
-  if (payload && task.appEngineHttpRequest) {
-    // Convert message to buffer.
-    let convertedPayload: string | ArrayBuffer
-    try {
-      convertedPayload = JSON.stringify(payload)
-    } catch (error) {
-      throw new CreateTaskError('Invalid payload')
-    }
-
-    task.appEngineHttpRequest.body =
-      Buffer.from(convertedPayload).toString('base64')
-  }
-
-  if (scheduleTime) {
-    // The time when the task is scheduled to be attempted.
-    task.scheduleTime = {
-      seconds: scheduleTime / 1000,
-    }
-  }
-
-  logger.info('Sending task:')
-  // Send create task request.
-  const request = { parent: parent, task: task }
-  const [response] = await client.createTask(request)
-  const name = response.name
-  logger.info(`Created task ${name}`)
-
-  return name
-}
-
-export const getTask = async (
-  taskName: string
-): Promise<protos.google.cloud.tasks.v2.ITask> => {
-  // If we are in local environment
-  if (env.dev.isLocal) {
-    return { name: taskName } as protos.google.cloud.tasks.v2.ITask
-  }
-
-  const request: protos.google.cloud.tasks.v2.GetTaskRequest = {
-    responseView: View.FULL,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    toJSON(): { [p: string]: any } {
-      return {}
-    },
-    name: taskName,
-  }
-
-  const [response] = await client.getTask(request)
-
-  return response
-}
-
+/**
+ * Cancel a BullMQ job by its ID.
+ * Replaces the old GCP Cloud Tasks `deleteTask` call.
+ */
 export const deleteTask = async (
-  taskName: string
-): Promise<protos.google.protobuf.IEmpty | null> => {
-  // If we are in local environment
-  if (env.dev.isLocal) {
-    return taskName
-  }
+  jobId: string
+): Promise<void> => {
+  const queue = await getQueue()
+  if (!queue) return
 
-  const request: protos.google.cloud.tasks.v2.IDeleteTaskRequest = {
-    name: taskName,
-  }
-
-  try {
-    const [response] = await client.deleteTask(request)
-    return response
-  } catch (error) {
-    logError(error)
-    return null
+  const job = await queue.getJob(jobId)
+  if (job) {
+    await job.remove()
+    logger.info(`[queue] removed job ${jobId}`)
   }
 }
 
@@ -392,53 +230,12 @@ export const enqueueFetchContentJob = async (
   return job.id
 }
 
-export const enqueueReminder = async (
-  userId: string,
-  scheduleTime: number
-): Promise<string> => {
-  const { GOOGLE_CLOUD_PROJECT } = process.env
-  const payload = {
-    userId,
-    scheduleTime,
-  }
-
-  // If there is no Google Cloud Project Id exposed, it means that we are in local environment
-  if (env.dev.isLocal || !GOOGLE_CLOUD_PROJECT) {
-    return nanoid()
-  }
-
-  const createdTasks = await createHttpTaskWithToken({
-    project: GOOGLE_CLOUD_PROJECT,
-    payload,
-    scheduleTime,
-    taskHandlerUrl: env.queue.reminderTaskHandlerUrl,
-  })
-
-  if (!createdTasks || !createdTasks[0].name) {
-    logger.error(`Unable to get the name of the task`, {
-      payload,
-      createdTasks,
-    })
-    throw new CreateTaskError(`Unable to get the name of the task`)
-  }
-  return createdTasks[0].name
-}
-
+// TODO(#2): implement enqueueTextToSpeech via a self-hosted / OpenAI-compatible
+// TTS endpoint. For now this is a no-op so the API compiles and callers that
+// check the return value get an empty string (same as the old local-dev path).
 export const enqueueTextToSpeech = async ({
-  userId,
-  text,
-  speechId,
-  voice,
-  priority,
-  textType = 'ssml',
-  bucket = env.fileUpload.gcsUploadBucket,
-  queue = 'omnivore-text-to-speech-queue',
-  location = env.gcp.location,
-  isUltraRealisticVoice = false,
-  language,
-  rate,
-  featureName,
-  grantedAt,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  ..._args
 }: {
   userId: string
   speechId: string
@@ -455,153 +252,84 @@ export const enqueueTextToSpeech = async ({
   featureName?: string
   grantedAt?: Date | null
 }): Promise<string> => {
-  const { GOOGLE_CLOUD_PROJECT } = process.env
-  const payload = {
-    id: speechId,
-    text,
-    voice,
-    bucket,
-    textType,
-    isUltraRealisticVoice,
-    language,
-    rate,
-  }
-  const token = signFeatureToken({ name: featureName, grantedAt }, userId)
-  const taskHandlerUrl = `${env.queue.textToSpeechTaskHandlerUrl}?token=${token}`
-  // If there is no Google Cloud Project Id exposed, it means that we are in local environment
-  if (env.dev.isLocal || !GOOGLE_CLOUD_PROJECT) {
-    if (env.queue.textToSpeechTaskHandlerUrl) {
-      // Calling the handler function directly.
-      setTimeout(() => {
-        axios.post(taskHandlerUrl, payload).catch((error) => {
-          logError(error)
-        })
-      }, 0)
-    }
-    return ''
-  }
-  const createdTasks = await createHttpTaskWithToken({
-    project: GOOGLE_CLOUD_PROJECT,
-    payload,
-    taskHandlerUrl,
-    queue,
-    location,
-    priority,
-  })
-
-  if (!createdTasks || !createdTasks[0].name) {
-    logger.error(`Unable to get the name of the task`, {
-      payload,
-      createdTasks,
-    })
-    throw new CreateTaskError(`Unable to get the name of the task`)
-  }
-  return createdTasks[0].name
+  logger.info('[enqueueTextToSpeech] TTS not yet implemented in self-hosted mode (issue #2)')
+  return ''
 }
 
+/**
+ * Enqueue a recommendation job via BullMQ.
+ * The authToken parameter is retained for API compatibility but is no longer
+ * needed — the job handler calls the service layer directly.
+ */
 export const enqueueRecommendation = async (
   userId: string,
   itemId: string,
   recommendation: DeepPartial<Recommendation>,
-  authToken: string,
+  _authToken: string,
   highlightIds?: string[]
 ): Promise<string> => {
-  const { GOOGLE_CLOUD_PROJECT } = process.env
-  const payload = {
+  const queue = await getQueue()
+  if (!queue) {
+    throw new Error('No queue found')
+  }
+
+  const data: RecommendationJobData = {
     userId,
     itemId,
     recommendation,
     highlightIds,
   }
 
-  const headers = {
-    [OmnivoreAuthorizationHeader]: authToken,
-  }
-  // If there is no Google Cloud Project Id exposed, it means that we are in local environment
-  if (env.dev.isLocal || !GOOGLE_CLOUD_PROJECT) {
-    if (env.queue.recommendationTaskHandlerUrl) {
-      // Calling the handler function directly.
-      setTimeout(() => {
-        axios
-          .post(env.queue.recommendationTaskHandlerUrl, payload, {
-            headers,
-          })
-          .catch((error) => {
-            logError(error)
-          })
-      }, 0)
-    }
-    return ''
-  }
-
-  const createdTasks = await createHttpTaskWithToken({
-    project: GOOGLE_CLOUD_PROJECT,
-    payload,
-    taskHandlerUrl: env.queue.recommendationTaskHandlerUrl,
-    requestHeaders: headers,
+  const job = await queue.add(RECOMMENDATION_JOB_NAME, data, {
+    priority: getJobPriority(RECOMMENDATION_JOB_NAME),
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 1000 },
   })
 
-  if (!createdTasks || !createdTasks[0].name) {
-    logger.error(`Unable to get the name of the task`, {
-      payload,
-      createdTasks,
-    })
-    throw new CreateTaskError(`Unable to get the name of the task`)
+  if (!job || !job.id) {
+    throw new Error('Error while enqueuing recommendation job')
   }
-  return createdTasks[0].name
+
+  return job.id
 }
 
+/**
+ * Enqueue an integration import job via BullMQ.
+ * The authToken parameter is retained for API compatibility but is no longer
+ * needed — the job fetches the integration token from the database directly.
+ */
 export const enqueueImportFromIntegration = async (
   integrationId: string,
   integrationName: string,
-  syncAt: number, // unix timestamp in milliseconds
-  authToken: string,
-  state: ImportItemState
+  syncAt: number,
+  _authToken: string,
+  state: ImportItemState,
+  userId: string
 ): Promise<string> => {
-  const { GOOGLE_CLOUD_PROJECT } = process.env
-  const payload = {
+  const queue = await getQueue()
+  if (!queue) {
+    throw new Error('No queue found')
+  }
+
+  const data: ImportFromIntegrationJobData = {
     integrationId,
     integrationName,
     syncAt,
     state,
+    userId,
   }
 
-  const headers = {
-    [OmnivoreAuthorizationHeader]: authToken,
-  }
-  // If there is no Google Cloud Project Id exposed, it means that we are in local environment
-  if (env.dev.isLocal || !GOOGLE_CLOUD_PROJECT) {
-    if (env.queue.integrationImporterUrl) {
-      // Calling the handler function directly.
-      setTimeout(() => {
-        axios
-          .post(env.queue.integrationImporterUrl, payload, {
-            headers,
-          })
-          .catch((error) => {
-            logError(error)
-          })
-      }, 0)
-    }
-    return nanoid()
-  }
-
-  const createdTasks = await createHttpTaskWithToken({
-    project: GOOGLE_CLOUD_PROJECT,
-    payload,
-    taskHandlerUrl: env.queue.integrationImporterUrl,
-    priority: 'low',
-    requestHeaders: headers,
+  const job = await queue.add(IMPORT_FROM_INTEGRATION_JOB_NAME, data, {
+    priority: getJobPriority(IMPORT_FROM_INTEGRATION_JOB_NAME),
+    attempts: 2,
+    backoff: { type: 'exponential', delay: 5000 },
   })
 
-  if (!createdTasks || !createdTasks[0].name) {
-    logger.error(`Unable to get the name of the task`, {
-      payload,
-      createdTasks,
-    })
-    throw new CreateTaskError(`Unable to get the name of the task`)
+  if (!job || !job.id) {
+    throw new Error('Error while enqueuing import-from-integration job')
   }
-  return createdTasks[0].name
+
+  return job.id
 }
 
 export const enqueueExportToIntegration = async (
@@ -1096,4 +824,4 @@ export const queueExportJob = async (userId: string, exportId: string) => {
   )
 }
 
-export default createHttpTaskWithToken
+
