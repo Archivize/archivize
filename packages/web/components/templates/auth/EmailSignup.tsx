@@ -1,7 +1,7 @@
 import { HStack, SpanBox, VStack } from '../../elements/LayoutPrimitives'
 import { Button } from '../../elements/Button'
 import { StyledText, StyledTextSpan } from '../../elements/StyledText'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BorderedFormInput, FormLabel } from '../../elements/FormElements'
 import { TermAndConditionsFooter } from '../LoginForm'
 import { fetchEndpoint } from '../../../lib/appConfig'
@@ -11,7 +11,6 @@ import { useRouter } from 'next/router'
 import { formatMessage } from '../../../locales/en/messages'
 import { parseErrorCodes } from '../../../lib/queryParamParser'
 import Link from 'next/link'
-import { Recaptcha } from '../../elements/Recaptcha'
 
 const SignUpForm = (): JSX.Element => {
   const [email, setEmail] = useState<string | undefined>()
@@ -132,7 +131,6 @@ const SignUpForm = (): JSX.Element => {
 
 export function EmailSignup(): JSX.Element {
   const router = useRouter()
-  const recaptchaTokenRef = useRef<HTMLInputElement>(null)
   const [errorMessage, setErrorMessage] = useState<string | undefined>()
 
   useEffect(() => {
@@ -165,25 +163,6 @@ export function EmailSignup(): JSX.Element {
           </StyledText>
 
           <SignUpForm />
-
-          {process.env.NEXT_PUBLIC_RECAPTCHA_CHALLENGE_SITE_KEY && (
-            <>
-              <Recaptcha
-                setRecaptchaToken={(token) => {
-                  if (recaptchaTokenRef.current) {
-                    recaptchaTokenRef.current.value = token
-                  } else {
-                    console.log('error updating recaptcha token')
-                  }
-                }}
-              />
-              <input
-                ref={recaptchaTokenRef}
-                type="hidden"
-                name="recaptchaToken"
-              />
-            </>
-          )}
 
           {errorMessage && (
             <StyledText style="error">{errorMessage}</StyledText>

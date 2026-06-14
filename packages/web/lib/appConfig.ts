@@ -64,22 +64,12 @@ export const pspdfKitKey = process.env.NEXT_PUBLIC_PSPDFKIT_LICENSE_KEY
 
 export const ssoJwtSecret = process.env.SSO_JWT_SECRET
 
-export const gauthRedirectURI =
-  appEnv == 'local'
-    ? `${baseURLRecords[appEnv].serverBaseURL}/api/auth/gauth-redirect-localhost`
-    : `${baseURLRecords[appEnv].serverBaseURL}/api/auth/vercel/gauth-redirect`
-
 export const appleAuthRedirectURI =
   appEnv == 'local'
     ? `${baseURLRecords[appEnv].serverBaseURL}/api/auth/apple-redirect-localhost`
     : `${baseURLRecords[appEnv].serverBaseURL}/api/auth/vercel/apple-redirect`
 
 export const intercomAppID = process.env.NEXT_PUBLIC_INTERCOM_APP_ID
-
-export const googleID =
-  appEnv == 'prod'
-    ? process.env.NEXT_PUBLIC_GOOGLE_ID
-    : process.env.NEXT_PUBLIC_DEV_GOOGLE_ID
 
 export const gqlEndpoint = `${serverBaseURL(appEnv)}/api/graphql`
 

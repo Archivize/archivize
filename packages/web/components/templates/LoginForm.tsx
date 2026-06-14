@@ -2,13 +2,8 @@ import Link from 'next/link'
 import { StyledText, StyledTextSpan } from '../elements/StyledText'
 import { VStack, Box, SpanBox } from '../elements/LayoutPrimitives'
 import { styled } from '../tokens/stitches.config'
-import {
-  googleID,
-  gauthRedirectURI,
-  appleAuthRedirectURI,
-} from '../../lib/appConfig'
+import { appleAuthRedirectURI } from '../../lib/appConfig'
 import { AppleIdButton } from './auth/AppleIdButton'
-import { useEffect, useRef } from 'react'
 
 export type LoginFormProps = {
   errorMessage?: string
@@ -69,20 +64,6 @@ export function LoginForm(props: LoginFormProps): JSX.Element {
       <SpanBox css={{ height: '24px' }} />
 
       <VStack alignment="start" distribution="center">
-        {googleID && (
-          <Box
-            style={{
-              cursor: 'pointer',
-              display: 'inline-flex',
-              height: '40px',
-            }}
-          >
-            <GoogleAuthButton />
-          </Box>
-        )}
-
-        <Box style={{ height: '16px' }}></Box>
-
         {appleAuthRedirectURI && (
           <Box
             style={{
@@ -113,46 +94,6 @@ export function LoginForm(props: LoginFormProps): JSX.Element {
       </VStack>
       <TermAndConditionsFooter />
     </VStack>
-  )
-}
-
-function GoogleAuthButton() {
-  useEffect(() => {
-    const script = document.createElement('script')
-
-    script.src = 'https://accounts.google.com/gsi/client'
-    script.async = true
-    script.defer = true
-
-    document.body.appendChild(script)
-
-    return () => {
-      document.body.removeChild(script)
-    }
-  }, [])
-
-  return (
-    <Box css={{ overflow: 'hidden' }}>
-      <div
-        id="g_id_onload"
-        data-client_id={googleID}
-        data-context="use"
-        data-ux_mode="popup"
-        data-login_uri={gauthRedirectURI}
-        data-auto_prompt="false"
-      />
-
-      <div
-        className="g_id_signin"
-        data-type="standard"
-        data-shape="rectangular"
-        data-theme="outline"
-        data-text="continue_with"
-        data-size="large"
-        data-logo_alignment="center"
-        data-width="261"
-      />
-    </Box>
   )
 }
 
