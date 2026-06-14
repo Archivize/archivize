@@ -1,3 +1,4 @@
+// DEPRECATED: Export functionality has been migrated inline to the API queue-processor (packages/api/src/jobs/export.ts). This package is retained for reference only and will be deleted in a future cleanup.
 import { File, Storage } from '@google-cloud/storage'
 import { Highlight, Omnivore } from '@omnivore-app/api'
 import { RedisDataSource } from '@omnivore/utils'

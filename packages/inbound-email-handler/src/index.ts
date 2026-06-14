@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 /* eslint-disable @typescript-eslint/no-unused-vars */
+// DEPRECATED: Inbound email handling has been migrated inline to the API queue-processor (packages/api/src/jobs/email/inbound_emails.ts). This package is retained for reference only and will be deleted in a future cleanup.
 import { RedisDataSource } from '@omnivore/utils'
 import * as Sentry from '@sentry/serverless'
 import 'dotenv/config'

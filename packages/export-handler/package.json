@@ -24,11 +24,8 @@
     "eslint-plugin-prettier": "^4.0.0"
   },
   "dependencies": {
-    "@google-cloud/functions-framework": "3.4.5",
-    "@google-cloud/storage": "^7.0.1",
     "@omnivore-app/api": "^1.0.4",
     "@omnivore/utils": "1.0.0",
-    "@sentry/serverless": "^7.77.0",
     "archiver": "^7.0.1",
     "dotenv": "^16.0.1",
     "jsonwebtoken": "^8.5.1",
