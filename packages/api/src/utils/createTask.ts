@@ -67,6 +67,10 @@ import {
   RecommendationJobData,
   RECOMMENDATION_JOB_NAME,
 } from '../jobs/recommendation'
+import {
+  TextToSpeechJobData,
+  TEXT_TO_SPEECH_JOB_NAME,
+} from '../jobs/text_to_speech'
 import { CONTENT_FETCH_QUEUE, getQueue, JOB_VERSION } from '../queue-processor'
 import { redisDataSource } from '../redis_data_source'
 import { writeDigest } from '../services/digest'
@@ -109,6 +113,7 @@ export const getJobPriority = (jobName: string): number => {
     case THUMBNAIL_JOB:
     case RECOMMENDATION_JOB_NAME:
     case IMPORT_FROM_INTEGRATION_JOB_NAME:
+    case TEXT_TO_SPEECH_JOB_NAME:
       return 10
     case `${REFRESH_FEED_JOB_NAME}_low`:
     case CREATE_DIGEST_JOB:
@@ -230,12 +235,16 @@ export const enqueueFetchContentJob = async (
   return job.id
 }
 
-// TODO(#2): implement enqueueTextToSpeech via a self-hosted / OpenAI-compatible
-// TTS endpoint. For now this is a no-op so the API compiles and callers that
-// check the return value get an empty string (same as the old local-dev path).
 export const enqueueTextToSpeech = async ({
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  ..._args
+  userId,
+  speechId,
+  text,
+  voice,
+  textType,
+  language,
+  rate,
+  isUltraRealisticVoice,
+  bucket,
 }: {
   userId: string
   speechId: string
@@ -252,8 +261,30 @@ export const enqueueTextToSpeech = async ({
   featureName?: string
   grantedAt?: Date | null
 }): Promise<string> => {
-  logger.info('[enqueueTextToSpeech] TTS not yet implemented in self-hosted mode (issue #2)')
-  return ''
+  const queue = await getQueue()
+  if (!queue) {
+    throw new Error('No queue found')
+  }
+
+  const data: TextToSpeechJobData = {
+    userId,
+    speechId,
+    text,
+    voice,
+    textType,
+    language,
+    rate,
+    isUltraRealisticVoice,
+    bucket,
+  }
+
+  const job = await queue.add(TEXT_TO_SPEECH_JOB_NAME, data, {
+    priority: getJobPriority(TEXT_TO_SPEECH_JOB_NAME),
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 2000 },
+  })
+
+  return job.id ?? ''
 }
 
 /**
