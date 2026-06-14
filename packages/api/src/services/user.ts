@@ -1,4 +1,3 @@
-import { Notification } from 'firebase-admin/messaging'
 import { DeepPartial, FindOptionsWhere, In } from 'typeorm'
 import { Profile } from '../entity/profile'
 import { StatusType, User } from '../entity/user'
@@ -106,7 +105,7 @@ export const batchDelete = async (criteria: FindOptionsWhere<User>) => {
 
 export const sendPushNotifications = async (
   userId: string,
-  notification: Notification,
+  notification: { title?: string; body?: string },
   notificationType: PushNotificationType,
   data?: { [key: string]: string }
 ) => {
