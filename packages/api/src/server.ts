@@ -2,12 +2,11 @@
 /* eslint-disable @typescript-eslint/restrict-template-expressions */
 /* eslint-disable @typescript-eslint/require-await */
 /* eslint-disable @typescript-eslint/no-misused-promises */
-import * as lw from '@google-cloud/logging-winston'
 import * as Sentry from '@sentry/node'
 import { json, urlencoded } from 'body-parser'
 import compression from 'compression'
 import cookieParser from 'cookie-parser'
-import express, { Express } from 'express'
+import express, { Express, NextFunction, Request, Response } from 'express'
 import * as httpContext from 'express-http-context2'
 import promBundle from 'express-prom-bundle'
 import { createServer } from 'http'
@@ -175,10 +174,27 @@ const main = async (): Promise<void> => {
   apollo.applyMiddleware({ app, path: '/api/graphql', cors: corsConfig })
 
   if (!env.dev.isLocal) {
-    const mwLogger = loggers.get('express', { levels: config.syslog.levels })
-    const transport = buildLoggerTransport('express')
-    const mw = await lw.express.makeMiddleware(mwLogger, transport)
-    app.use(mw)
+    const mwLogger = loggers.add('express', {
+      levels: config.syslog.levels,
+      transports: [buildLoggerTransport('express')],
+    })
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      const start = process.hrtime.bigint()
+      res.on('finish', () => {
+        const durationMs = Number(process.hrtime.bigint() - start) / 1e6
+        mwLogger.info('request', {
+          httpRequest: {
+            requestMethod: req.method,
+            requestUrl: req.originalUrl,
+            status: res.statusCode,
+            latencyMs: durationMs,
+            userAgent: req.get('user-agent'),
+            remoteIp: req.ip,
+          },
+        })
+      })
+      next()
+    })
   }
 
   const listener = httpServer.listen({ port: PORT }, async () => {
