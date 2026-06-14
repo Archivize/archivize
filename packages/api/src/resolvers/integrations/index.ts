@@ -30,7 +30,6 @@ import {
   SetIntegrationSuccess,
   TaskState,
 } from '../../generated/graphql'
-import { createIntegrationToken } from '../../routers/auth/jwt_helpers'
 import {
   findIntegration,
   findIntegrationByName,
@@ -218,48 +217,40 @@ export const importFromIntegrationResolver = authorized<
   ImportFromIntegrationSuccess,
   ImportFromIntegrationError,
   MutationImportFromIntegrationArgs
->((_, { integrationId }, { claims: { uid }, log }) => {
-  // const integration = await findIntegration({ id: integrationId }, uid)
+>(async (_, { integrationId }, { claims: { uid }, log }) => {
+  const integration = await findIntegration({ id: integrationId }, uid)
 
-  // if (!integration) {
-  return {
-    errorCodes: [ImportFromIntegrationErrorCode.Unauthorized],
+  if (!integration) {
+    return {
+      errorCodes: [ImportFromIntegrationErrorCode.Unauthorized],
+    }
   }
-  // }
 
-  // const authToken = await createIntegrationToken({
-  //   uid: integration.user.id,
-  //   token: integration.token,
-  // })
-  // if (!authToken) {
-  //   return {
-  //     errorCodes: [ImportFromIntegrationErrorCode.BadRequest],
-  //   }
-  // }
+  // enqueue a BullMQ job to import all the pages from the integration
+  const taskName = await enqueueImportFromIntegration(
+    integration.id,
+    integration.name,
+    integration.syncedAt?.getTime() || 0,
+    '',
+    integration.importItemState || ImportItemState.Unarchived,
+    uid
+  )
+  log.info('import from integration task created', taskName)
 
-  // // create a task to import all the pages
-  // const taskName = await enqueueImportFromIntegration(
-  //   integration.id,
-  //   integration.name,
-  //   integration.syncedAt?.getTime() || 0,
-  //   authToken,
-  //   integration.importItemState || ImportItemState.Unarchived
-  // )
-  // log.info('task created', taskName)
-  // // // update task name in integration
-  // // await updateIntegration(integration.id, { taskName }, uid)
+  // store the task name on the integration so it can be cancelled later
+  await updateIntegration(integration.id, { taskName }, uid)
 
-  // analytics.capture({
-  //   distinctId: uid,
-  //   event: 'integration_import',
-  //   properties: {
-  //     integrationId,
-  //   },
-  // })
+  analytics.capture({
+    distinctId: uid,
+    event: 'integration_import',
+    properties: {
+      integrationId,
+    },
+  })
 
-  // return {
-  //   success: true,
-  // }
+  return {
+    success: true,
+  }
 })
 
 export const exportToIntegrationResolver = authorized<
