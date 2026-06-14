@@ -72,6 +72,10 @@ import {
 } from './jobs/sync_read_positions'
 import { triggerRule, TRIGGER_RULE_JOB_NAME } from './jobs/trigger_rule'
 import {
+  textToSpeechJob,
+  TEXT_TO_SPEECH_JOB_NAME,
+} from './jobs/text_to_speech'
+import {
   recommendationJob,
   RECOMMENDATION_JOB_NAME,
 } from './jobs/recommendation'
@@ -195,6 +199,8 @@ export const createWorker = (connection: ConnectionOptions) =>
             return recommendationJob(job.data)
           case IMPORT_FROM_INTEGRATION_JOB_NAME:
             return importFromIntegrationJob(job.data)
+          case TEXT_TO_SPEECH_JOB_NAME:
+            return textToSpeechJob(job.data)
           case UPDATE_LABELS_JOB:
             return updateLabels(job.data)
           case UPDATE_HIGHLIGHT_JOB:
