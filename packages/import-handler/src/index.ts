@@ -1,3 +1,4 @@
+// DEPRECATED: The GCP Cloud Function entrypoint (@google-cloud/functions-framework) has been removed. The CSV/archive import logic in this package has not yet been migrated inline to the API queue-processor, so the package is retained for reference and future migration. It will be deleted once the import flow is fully inline.
 import { Storage } from '@google-cloud/storage'
 import { Readability } from '@omnivore/readability'
 import { RedisDataSource } from '@omnivore/utils'
